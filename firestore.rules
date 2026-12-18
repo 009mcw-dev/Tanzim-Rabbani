@@ -1,0 +1,257 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+        'email' in request.auth.token &&
+        request.auth.token.email == '74njimrabbany@gmail.com' &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+        (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isApprovedMember() {
+      return isAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/members_directory/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/members_directory/$(request.auth.uid)).data.approvalStatus == 'APPROVED'
+      );
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+    function isValidAdmin(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 128 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 60 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 20 &&
+        data.wardOrArea is string && data.wardOrArea.size() >= 2 && data.wardOrArea.size() <= 80 &&
+        data.bloodGroup is string && data.bloodGroup.size() >= 1 && data.bloodGroup.size() <= 10 &&
+        data.role in ['MEMBER', 'ADMIN'] &&
+        data.approvalStatus in ['PENDING', 'APPROVED', 'REJECTED'] &&
+        (!('fcmToken' in data) || (data.fcmToken is string && data.fcmToken.size() <= 300)) &&
+        (!('fcmConfigured' in data) || data.fcmConfigured is bool) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMemberDirectory(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 60 &&
+        data.wardOrArea is string && data.wardOrArea.size() >= 2 && data.wardOrArea.size() <= 80 &&
+        data.bloodGroup is string && data.bloodGroup.size() >= 1 && data.bloodGroup.size() <= 10 &&
+        data.role in ['MEMBER', 'ADMIN'] &&
+        data.approvalStatus in ['PENDING', 'APPROVED', 'REJECTED'] &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSosAlert(data) {
+      return data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+        data.senderName is string && data.senderName.size() >= 2 && data.senderName.size() <= 60 &&
+        data.senderArea is string && data.senderArea.size() >= 2 && data.senderArea.size() <= 80 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 300 &&
+        data.status in ['ACTIVE', 'RESOLVED'] &&
+        data.targetMemberIds is list && data.targetMemberIds.size() >= 1 && data.targetMemberIds.size() <= 50 &&
+        data.targetMemberIds[0] is string &&
+        data.targetMemberNames is list && data.targetMemberNames.size() <= 50 &&
+        (data.targetMemberNames.size() == 0 || data.targetMemberNames[0] is string) &&
+        data.recipientCount is int && data.recipientCount >= 1 && data.recipientCount <= 50 &&
+        data.acknowledgedCount is int && data.acknowledgedCount >= 0 && data.acknowledgedCount <= 50 &&
+        data.pushDispatchStatus is string && data.pushDispatchStatus.size() >= 1 && data.pushDispatchStatus.size() <= 60 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAlertAcknowledgment(data) {
+      return data.alertId is string && data.alertId.size() >= 1 && data.alertId.size() <= 128 &&
+        data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+        data.memberId is string && data.memberId.size() >= 1 && data.memberId.size() <= 128 &&
+        data.memberName is string && data.memberName.size() >= 2 && data.memberName.size() <= 60 &&
+        data.memberArea is string && data.memberArea.size() >= 2 && data.memberArea.size() <= 80 &&
+        data.acknowledgedAt is timestamp && data.acknowledgedAt <= request.time;
+    }
+
+    function isValidEmergencyReport(data) {
+      return data.reporterId is string && data.reporterId.size() >= 1 && data.reporterId.size() <= 128 &&
+        data.reporterName is string && data.reporterName.size() >= 2 && data.reporterName.size() <= 60 &&
+        data.reporterArea is string && data.reporterArea.size() >= 2 && data.reporterArea.size() <= 80 &&
+        data.category in ['ACCIDENT', 'BLOOD_NEED', 'FIRE', 'ILLNESS', 'MISSING_PERSON', 'OTHER'] &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 100 &&
+        data.description is string && data.description.size() >= 5 && data.description.size() <= 1000 &&
+        (!('contactPhone' in data) || (data.contactPhone is string && data.contactPhone.size() <= 20)) &&
+        data.status in ['PENDING', 'IN_REVIEW', 'RESOLVED'] &&
+        (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 300)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- COLLECTIONS ---
+
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isBootstrappedAdmin());
+      allow list: if isSignedIn() && isBootstrappedAdmin();
+      allow create: if isBootstrappedAdmin() && isValidId(uid) &&
+        incoming().userId == uid &&
+        incoming().keys().hasAll(['userId', 'email', 'addedBy', 'createdAt']) &&
+        incoming().keys().hasOnly(['userId', 'email', 'addedBy', 'createdAt']) &&
+        isValidAdmin(incoming());
+      allow update: if isBootstrappedAdmin() && isValidId(uid) && isValidAdmin(incoming());
+      allow delete: if isBootstrappedAdmin() && isValidId(uid);
+    }
+
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isSignedIn() && isValidId(uid) &&
+        request.auth.uid == uid &&
+        incoming().userId == uid &&
+        incoming().keys().hasAll(['userId', 'fullName', 'email', 'phone', 'wardOrArea', 'bloodGroup', 'role', 'approvalStatus', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'fullName', 'email', 'phone', 'wardOrArea', 'bloodGroup', 'role', 'approvalStatus', 'fcmToken', 'fcmConfigured', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming()) &&
+        ((isBootstrappedAdmin() && incoming().role == 'ADMIN' && incoming().approvalStatus == 'APPROVED') ||
+         (incoming().role == 'MEMBER' && incoming().approvalStatus == 'PENDING'));
+      allow update: if isSignedIn() && isValidId(uid) &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['approvalStatus', 'role', 'updatedAt'])) ||
+          (request.auth.uid == uid &&
+           incoming().role == existing().role &&
+           incoming().approvalStatus == existing().approvalStatus &&
+           incoming().email == existing().email &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'wardOrArea', 'bloodGroup', 'fcmToken', 'fcmConfigured', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    match /members_directory/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || existing().approvalStatus == 'APPROVED' || isAdmin());
+      allow list: if isSignedIn() && (existing().approvalStatus == 'APPROVED' || existing().userId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isSignedIn() && isValidId(uid) &&
+        request.auth.uid == uid &&
+        incoming().userId == uid &&
+        incoming().keys().hasAll(['userId', 'fullName', 'wardOrArea', 'bloodGroup', 'role', 'approvalStatus', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'fullName', 'wardOrArea', 'bloodGroup', 'role', 'approvalStatus', 'createdAt', 'updatedAt']) &&
+        isValidMemberDirectory(incoming()) &&
+        ((isBootstrappedAdmin() && incoming().role == 'ADMIN' && incoming().approvalStatus == 'APPROVED') ||
+         (incoming().role == 'MEMBER' && incoming().approvalStatus == 'PENDING'));
+      allow update: if isSignedIn() && isValidId(uid) &&
+        isValidMemberDirectory(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['approvalStatus', 'role', 'updatedAt'])) ||
+          (request.auth.uid == uid &&
+           incoming().role == existing().role &&
+           incoming().approvalStatus == existing().approvalStatus &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'wardOrArea', 'bloodGroup', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    match /sos_alerts/{alertId} {
+      allow get: if isSignedIn() && isValidId(alertId) &&
+        (existing().senderId == request.auth.uid || request.auth.uid in existing().targetMemberIds || isAdmin());
+      allow list: if isSignedIn() &&
+        (existing().senderId == request.auth.uid || request.auth.uid in existing().targetMemberIds || isBootstrappedAdmin());
+      allow create: if isSignedIn() && isValidId(alertId) &&
+        isValidSosAlert(incoming()) &&
+        incoming().senderId == request.auth.uid &&
+        incoming().status == 'ACTIVE' &&
+        incoming().acknowledgedCount == 0 &&
+        incoming().keys().hasAll(['senderId', 'senderName', 'senderArea', 'message', 'status', 'targetMemberIds', 'targetMemberNames', 'recipientCount', 'acknowledgedCount', 'pushDispatchStatus', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['senderId', 'senderName', 'senderArea', 'message', 'status', 'targetMemberIds', 'targetMemberNames', 'recipientCount', 'acknowledgedCount', 'pushDispatchStatus', 'createdAt', 'updatedAt']) &&
+        isApprovedMember();
+      allow update: if isSignedIn() && isValidId(alertId) &&
+        isValidSosAlert(incoming()) &&
+        incoming().senderId == existing().senderId &&
+        incoming().createdAt == existing().createdAt && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (existing().status == 'ACTIVE' &&
+           existing().senderId == request.auth.uid &&
+           incoming().status == 'RESOLVED' &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (existing().status == 'ACTIVE' &&
+           request.auth.uid in existing().targetMemberIds &&
+           incoming().acknowledgedCount == existing().acknowledgedCount + 1 &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['acknowledgedCount', 'updatedAt']) &&
+           existsAfter(/databases/$(database)/documents/sos_alerts/$(alertId)/acknowledgments/$(request.auth.uid)))
+        );
+      allow delete: if isAdmin() && isValidId(alertId);
+
+      match /acknowledgments/{memberUid} {
+        allow get: if isSignedIn() && isValidId(alertId) && isValidId(memberUid) &&
+          (request.auth.uid == memberUid || existing().senderId == request.auth.uid || isAdmin());
+        allow list: if isSignedIn() &&
+          (existing().memberId == request.auth.uid || existing().senderId == request.auth.uid || isBootstrappedAdmin());
+        allow create: if isSignedIn() && isValidId(alertId) && isValidId(memberUid) &&
+          isValidAlertAcknowledgment(incoming()) &&
+          request.auth.uid == memberUid &&
+          incoming().memberId == request.auth.uid &&
+          incoming().alertId == alertId &&
+          incoming().keys().hasAll(['alertId', 'senderId', 'memberId', 'memberName', 'memberArea', 'acknowledgedAt']) &&
+          incoming().keys().hasOnly(['alertId', 'senderId', 'memberId', 'memberName', 'memberArea', 'acknowledgedAt']) &&
+          exists(/databases/$(database)/documents/sos_alerts/$(alertId)) &&
+          get(/databases/$(database)/documents/sos_alerts/$(alertId)).data.status == 'ACTIVE' &&
+          request.auth.uid in get(/databases/$(database)/documents/sos_alerts/$(alertId)).data.targetMemberIds &&
+          incoming().senderId == get(/databases/$(database)/documents/sos_alerts/$(alertId)).data.senderId;
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(alertId) && isValidId(memberUid);
+      }
+    }
+
+    match /emergency_reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) &&
+        (existing().reporterId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() &&
+        (existing().reporterId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isSignedIn() && isValidId(reportId) &&
+        isValidEmergencyReport(incoming()) &&
+        incoming().reporterId == request.auth.uid &&
+        incoming().status == 'PENDING' &&
+        incoming().keys().hasAll(['reporterId', 'reporterName', 'reporterArea', 'category', 'title', 'description', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['reporterId', 'reporterName', 'reporterArea', 'category', 'title', 'description', 'contactPhone', 'status', 'adminNote', 'createdAt', 'updatedAt']) &&
+        isApprovedMember();
+      allow update: if isSignedIn() && isValidId(reportId) &&
+        isValidEmergencyReport(incoming()) &&
+        incoming().reporterId == existing().reporterId &&
+        incoming().createdAt == existing().createdAt &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+  }
+}

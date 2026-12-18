@@ -1,0 +1,131 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Verified administrator access record",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "addedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "email", "addedBy", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private member profile containing PII (email and phone), accessible only to the owner and admins",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fullName": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "wardOrArea": { "type": "string" },
+        "bloodGroup": { "type": "string" },
+        "role": { "type": "string", "enum": ["MEMBER", "ADMIN"] },
+        "approvalStatus": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "fcmToken": { "type": "string" },
+        "fcmConfigured": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "fullName", "email", "phone", "wardOrArea", "bloodGroup", "role", "approvalStatus", "createdAt", "updatedAt"]
+    },
+    "MemberDirectoryEntry": {
+      "title": "MemberDirectoryEntry",
+      "description": "Non-PII directory entry used to select approved SOS recipients and manage approvals",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fullName": { "type": "string" },
+        "wardOrArea": { "type": "string" },
+        "bloodGroup": { "type": "string" },
+        "role": { "type": "string", "enum": ["MEMBER", "ADMIN"] },
+        "approvalStatus": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "fullName", "wardOrArea", "bloodGroup", "role", "approvalStatus", "createdAt", "updatedAt"]
+    },
+    "SosAlert": {
+      "title": "SosAlert",
+      "description": "Emergency SOS alert targeted to selected approved members without live location tracking",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderArea": { "type": "string" },
+        "message": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "RESOLVED"] },
+        "targetMemberIds": { "type": "array" },
+        "targetMemberNames": { "type": "array" },
+        "recipientCount": { "type": "integer" },
+        "acknowledgedCount": { "type": "integer" },
+        "pushDispatchStatus": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["senderId", "senderName", "senderArea", "message", "status", "targetMemberIds", "targetMemberNames", "recipientCount", "acknowledgedCount", "pushDispatchStatus", "createdAt", "updatedAt"]
+    },
+    "AlertAcknowledgment": {
+      "title": "AlertAcknowledgment",
+      "description": "Per-recipient acknowledgment receipt confirming a member saw an SOS alert",
+      "type": "object",
+      "properties": {
+        "alertId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "memberId": { "type": "string" },
+        "memberName": { "type": "string" },
+        "memberArea": { "type": "string" },
+        "acknowledgedAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["alertId", "senderId", "memberId", "memberName", "memberArea", "acknowledgedAt"]
+    },
+    "EmergencyReport": {
+      "title": "EmergencyReport",
+      "description": "Categorized emergency information report submitted by an approved member",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string" },
+        "reporterName": { "type": "string" },
+        "reporterArea": { "type": "string" },
+        "category": { "type": "string", "enum": ["ACCIDENT", "BLOOD_NEED", "FIRE", "ILLNESS", "MISSING_PERSON", "OTHER"] },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "contactPhone": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "IN_REVIEW", "RESOLVED"] },
+        "adminNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["reporterId", "reporterName", "reporterArea", "category", "title", "description", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Verified administrator role registry"
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles with PII isolated to owner and admins"
+    },
+    "/members_directory/{uid}": {
+      "schema": { "$ref": "#/entities/MemberDirectoryEntry" },
+      "description": "Non-PII directory of Panchbibi members for approvals and SOS recipient selection"
+    },
+    "/sos_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/SosAlert" },
+      "description": "SOS emergency alerts targeted to selected approved members"
+    },
+    "/sos_alerts/{alertId}/acknowledgments/{memberUid}": {
+      "schema": { "$ref": "#/entities/AlertAcknowledgment" },
+      "description": "Individual recipient acknowledgment receipts for an SOS alert"
+    },
+    "/emergency_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/EmergencyReport" },
+      "description": "Categorized emergency information reports reviewed in the admin dashboard"
+    }
+  }
+}

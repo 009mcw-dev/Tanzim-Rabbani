@@ -1,0 +1,6 @@
+{
+  "name": "পাঁচবিবি SOS",
+  "description": "পাঁচবিবি জরুরি সতর্কতা ও তথ্য প্রদান অ্যাপ (Panchbibi SOS Alert)",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
